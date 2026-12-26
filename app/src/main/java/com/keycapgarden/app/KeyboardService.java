@@ -131,7 +131,6 @@ public class KeyboardService extends InputMethodService {
         int moved=find(L,move);int kept=keep.isEmpty()?0:find(T,keep);
         if(moved>=0){jong=kept;showComposition();flush();cho=moved;jung=v;showComposition();}
         else{flush();cho=11;jung=v;showComposition();}
-        playSound();
     }
     private void handle(String s){
         if(s.equals("⌫")){InputConnection ic=getCurrentInputConnection();if(cho!=-1||jung!=-1){if(jong>0)jong=0;else if(jung>=0)jung=-1;else cho=-1;if(cho<0&&jung<0){if(ic!=null)ic.finishComposingText();}else showComposition();}else if(ic!=null)ic.deleteSurroundingText(1,0);playSound();return;}
