@@ -410,9 +410,28 @@ public class KeyboardService extends InputMethodService {
     }
     private void commitDirect(String s){flush();InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.commitText(s,1);playSound();}
     private void playSound(){
-        if(soundPool==null)return;
-        loadCustomSound();
-        if(soundId!=0) soundPool.play(soundId,1f,1f,1,0,1f);
+        if(prefs==null)return;
+        if(prefs.getBoolean("vibration_enabled",true)){
+            try{
+                android.os.Vibrator vibrator=(android.os.Vibrator)getSystemService(VIBRATOR_SERVICE);
+                int strength=prefs.getInt("vibration_strength",6);
+                if(vibrator!=null&&vibrator.hasVibrator()&&strength>0){
+                    long duration=Math.max(1,Math.round(strength/20f));
+                    if(Build.VERSION.SDK_INT>=26)vibrator.vibrate(android.os.VibrationEffect.createOneShot(duration,Math.max(1,Math.min(255,strength*2))));
+                    else vibrator.vibrate(duration);
+                }
+            }catch(Exception ignored){}
+        }
+        if(!prefs.getBoolean("sound_enabled",true))return;
+        String mode=prefs.getString("sound_mode","기본음");
+        float volume=Math.max(0f,Math.min(1f,prefs.getInt("sound_volume",17)/100f));
+        if(mode.equals("기본음")||mode.equals("혼합")){
+            try{playSoundEffect(android.view.SoundEffectConstants.CLICK);}catch(Exception ignored){}
+        }
+        if(mode.equals("목소리")||mode.equals("혼합")){
+            loadCustomSound();
+            if(soundPool!=null&&soundId!=0&&volume>0) soundPool.play(soundId,volume,volume,1,0,1f);
+        }
     }
     private void pasteClipboard(){try{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData c=cm.getPrimaryClip();if(c!=null&&c.getItemCount()>0){CharSequence t=c.getItemAt(0).coerceToText(this);if(t!=null)commitDirect(t.toString());}}}catch(Exception ignored){}}
     @Override public void onDestroy(){
