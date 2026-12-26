@@ -94,36 +94,47 @@ public class KeyboardService extends InputMethodService {
     }
 
     private void buildTranslationPanel(){
-        TextView heading=new TextView(this);heading.setText("번역");heading.setTextSize(16);heading.setTextColor(0xFF344333);heading.setPadding(dp(6),dp(4),dp(6),dp(4));root.addView(heading);
+        TextView heading=new TextView(this);heading.setText("다국어 번역");heading.setTextSize(16);heading.setTextColor(0xFF344333);heading.setPadding(dp(6),dp(4),dp(6),dp(4));root.addView(heading);
         EditText source=new EditText(this);source.setTextSize(15);source.setMinLines(2);source.setMaxLines(4);source.setHint("번역할 문장을 입력하세요");
         InputConnection ic=getCurrentInputConnection();if(ic!=null){CharSequence selected=ic.getSelectedText(0);if(selected!=null)source.setText(selected);}
-        root.addView(source,new LinearLayout.LayoutParams(-1,dp(78)));
-        Spinner languages=new Spinner(this);String[] pairs={"한국어 → 영어","영어 → 한국어","한국어 → 일본어","일본어 → 한국어","한국어 → 중국어","중국어 → 한국어"};
-        languages.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,pairs));root.addView(languages);
-        TextView result=new TextView(this);result.setText("번역 결과가 여기에 표시됩니다.");result.setTextSize(15);result.setTextColor(0xFF344333);result.setPadding(dp(8),dp(8),dp(8),dp(8));result.setBackground(shape());root.addView(result,new LinearLayout.LayoutParams(-1,dp(75)));
+        root.addView(source,new LinearLayout.LayoutParams(-1,dp(72)));
+        final String[] names={"자동 감지","한국어","영어","일본어","중국어 간체","중국어 번체","스페인어","프랑스어","독일어","이탈리아어","포르투갈어","러시아어","아랍어","힌디어","벵골어","베트남어","태국어","인도네시아어","말레이어","필리핀어","터키어","우크라이나어","폴란드어","네덜란드어","스웨덴어","노르웨이어","덴마크어","핀란드어","그리스어","체코어","슬로바키아어","헝가리어","루마니아어","불가리아어","세르비아어","크로아티아어","슬로베니아어","히브리어","페르시아어","우르두어","타밀어","텔루구어","칸나다어","말라얄람어","마라티어","구자라트어","펀자브어","네팔어","싱할라어","버마어","크메르어","라오어","몽골어","카자흐어","우즈베크어","아제르바이잔어","조지아어","아르메니아어","알바니아어","아이슬란드어","아일랜드어","웨일스어","카탈루냐어","바스크어","갈리시아어","에스토니아어","라트비아어","리투아니아어","스와힐리어","아프리칸스어","암하라어","소말리어","요루바어","줄루어","하우사어","마오리어","라틴어"};
+        final String[] codes={"","ko","en","ja","zh-CN","zh-TW","es","fr","de","it","pt","ru","ar","hi","bn","vi","th","id","ms","tl","tr","uk","pl","nl","sv","no","da","fi","el","cs","sk","hu","ro","bg","sr","hr","sl","he","fa","ur","ta","te","kn","ml","mr","gu","pa","ne","si","my","km","lo","mn","kk","uz","az","ka","hy","sq","is","ga","cy","ca","eu","gl","et","lv","lt","sw","af","am","so","yo","zu","ha","mi","la"};
+        LinearLayout languageRow=new LinearLayout(this);languageRow.setGravity(Gravity.CENTER);
+        Spinner from=new Spinner(this),to=new Spinner(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,names);
+        from.setAdapter(adapter);to.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,names));
+        from.setSelection(1);to.setSelection(2);
+        languageRow.addView(from,new LinearLayout.LayoutParams(0,dp(46),1));TextView arrow=new TextView(this);arrow.setText(" → ");arrow.setTextSize(16);languageRow.addView(arrow);languageRow.addView(to,new LinearLayout.LayoutParams(0,dp(46),1));root.addView(languageRow);
+        TextView result=new TextView(this);result.setText("번역 결과가 여기에 표시됩니다.");result.setTextSize(15);result.setTextColor(0xFF344333);result.setPadding(dp(8),dp(8),dp(8),dp(8));result.setBackground(shape());root.addView(result,new LinearLayout.LayoutParams(-1,dp(72)));
         LinearLayout actions=new LinearLayout(this);actions.setGravity(Gravity.CENTER);
         Button translate=key("번역하기",13);Button insert=key("번역문 입력",12);Button back=key("키보드로",12);
         for(Button b:new Button[]{translate,insert,back}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(40),1);lp.setMargins(dp(2),dp(4),dp(2),dp(4));actions.addView(b,lp);}root.addView(actions);
         final String[] translated={""};
         translate.setOnClickListener(v->{
             String text=source.getText().toString().trim();if(text.isEmpty()){result.setText("번역할 문장을 입력해 주세요.");return;}
+            int fromIndex=from.getSelectedItemPosition(),toIndex=to.getSelectedItemPosition();
+            if(toIndex==0){result.setText("도착 언어를 선택해 주세요.");return;}
+            if(fromIndex==toIndex){result.setText("출발 언어와 도착 언어를 다르게 선택해 주세요.");return;}
             translate.setEnabled(false);result.setText("번역 중...");
-            String pair;switch(languages.getSelectedItemPosition()){case 1:pair="en|ko";break;case 2:pair="ko|ja";break;case 3:pair="ja|ko";break;case 4:pair="ko|zh-CN";break;case 5:pair="zh-CN|ko";break;default:pair="ko|en";}
+            String sourceCode=fromIndex==0?"autodetect":codes[fromIndex];String targetCode=codes[toIndex];
             new Thread(()->{
                 String answer=null,error=null;
                 try{
                     String query=URLEncoder.encode(text,"UTF-8");
-                    URL url=new URL("https://api.mymemory.translated.net/get?q="+query+"&langpair="+pair);
-                    HttpURLConnection c=(HttpURLConnection)url.openConnection();c.setRequestMethod("GET");c.setConnectTimeout(10000);c.setReadTimeout(15000);
+                    String pair=sourceCode+"|"+targetCode;
+                    URL url=new URL("https://api.mymemory.translated.net/get?q="+query+"&langpair="+URLEncoder.encode(pair,"UTF-8"));
+                    HttpURLConnection c=(HttpURLConnection)url.openConnection();c.setRequestMethod("GET");c.setConnectTimeout(10000);c.setReadTimeout(20000);
                     try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){
                         StringBuilder body=new StringBuilder();String line;while((line=reader.readLine())!=null)body.append(line);
                         JSONObject json=new JSONObject(body.toString());JSONObject data=json.optJSONObject("responseData");
                         if(data!=null)answer=data.optString("translatedText",null);
-                        if(answer==null||answer.isEmpty())error="번역 결과를 받아오지 못했어요.";
+                        if(answer==null||answer.isEmpty()||"null".equals(answer))error="이 언어 조합은 번역 서버에서 지원하지 않거나 결과가 없어요.";
+                        else if(json.optInt("responseStatus",200)>=400)error="번역 서버가 이 언어 조합을 지원하지 않아요.";
                     }finally{c.disconnect();}
-                }catch(Exception e){error="번역 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.";}
+                }catch(Exception e){error="번역 서버에 연결하지 못했어요. 인터넷 연결이나 서버 지원 여부를 확인해 주세요.";}
                 final String value=answer,problem=error;
-                new Handler(Looper.getMainLooper()).post(()->{translate.setEnabled(true);if(value!=null){translated[0]=value;result.setText(value);}else result.setText(problem);});
+                new Handler(Looper.getMainLooper()).post(()->{translate.setEnabled(true);if(value!=null&&problem==null){translated[0]=value;result.setText(value);}else result.setText(problem==null?"번역 결과를 받아오지 못했어요.":problem);});
             }).start();
         });
         insert.setOnClickListener(v->{if(!translated[0].isEmpty()){commitDirect(translated[0]);translationMode=false;buildKeyboard();}});
