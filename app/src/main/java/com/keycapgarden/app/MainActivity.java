@@ -54,23 +54,30 @@ public class MainActivity extends Activity {
    if(source==null)throw new Exception("이미지를 읽을 수 없어요.");
    int targetW=getResources().getDisplayMetrics().widthPixels;
    int targetH=dp(prefs.getInt("keyboard_height",250));
-   ImageView preview=new ImageView(this);preview.setImageBitmap(source);preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
-   preview.setBackgroundColor(0xFFE2E8DD);
+   CropImageView preview=new CropImageView(source);
+   float ratio=(float)targetH/targetW;
    LinearLayout holder=new LinearLayout(this);holder.setOrientation(1);holder.setPadding(dp(12),dp(8),dp(12),dp(8));
-   TextView hint=new TextView(this);hint.setText("아래 영역이 실제 키보드 배경으로 사용돼요. 사진은 키보드 크기에 맞춰 가운데 기준으로 잘려요.");hint.setTextSize(13);holder.addView(hint);
-   holder.addView(preview,new LinearLayout.LayoutParams(-1,dp(220)));
-   new AlertDialog.Builder(this).setTitle("키보드 배경 자르기").setView(holder)
-    .setPositiveButton("이 크기로 적용",(d,w)->{try{Bitmap cropped=centerCrop(source,targetW,targetH);File file=new File(getFilesDir(),"keyboard_background.png");try(FileOutputStream out=new FileOutputStream(file)){cropped.compress(Bitmap.CompressFormat.PNG,100,out);}cropped.recycle();prefs.edit().putString("background_file",file.getAbsolutePath()).remove("background_uri").apply();status.setText("키보드 크기에 맞춰 사진을 자르고 적용했어요.");}catch(Exception e){status.setText("사진을 저장하지 못했어요.");}finally{source.recycle();}})
-    .setNegativeButton("취소",(d,w)->source.recycle()).setOnCancelListener(d->source.recycle()).show();
+   TextView hint=new TextView(this);hint.setText("사진을 손가락으로 드래그해 원하는 위치를 맞춰 주세요. 미리보기 비율은 실제 키보드와 같아요.");hint.setTextSize(13);holder.addView(hint);
+   int previewH=Math.max(dp(120),Math.round(getResources().getDisplayMetrics().widthPixels*ratio)-dp(48));
+   holder.addView(preview,new LinearLayout.LayoutParams(-1,previewH));
+   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("키보드 배경 위치 조정")
+    .setView(holder).setPositiveButton("이 위치로 적용",null).setNegativeButton("취소",(d,w)->source.recycle()).create();
+   dialog.setOnShowListener(x->{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+    try{Bitmap cropped=preview.createCroppedBitmap(targetW,targetH);File file=new File(getFilesDir(),"keyboard_background.png");try(FileOutputStream out=new FileOutputStream(file)){cropped.compress(Bitmap.CompressFormat.PNG,100,out);}cropped.recycle();prefs.edit().putString("background_file",file.getAbsolutePath()).remove("background_uri").apply();status.setText("선택한 위치로 사진을 잘라 키보드에 적용했어요.");source.recycle();dialog.dismiss();}
+    catch(Exception e){status.setText("사진을 저장하지 못했어요.");}
+   });});
+   dialog.setOnCancelListener(d->source.recycle());dialog.show();
   }catch(Exception e){status.setText("사진을 열 수 없어요. 다른 사진을 선택해 주세요.");}
  }
- private Bitmap centerCrop(Bitmap src,int width,int height){
-  float scale=Math.max((float)width/src.getWidth(),(float)height/src.getHeight());
-  int scaledW=Math.max(width,Math.round(src.getWidth()*scale)),scaledH=Math.max(height,Math.round(src.getHeight()*scale));
-  Bitmap scaled=Bitmap.createScaledBitmap(src,scaledW,scaledH,true);
-  Bitmap out=Bitmap.createBitmap(scaled,(scaledW-width)/2,(scaledH-height)/2,width,height);
-  if(scaled!=src)scaled.recycle();
-  return out;
+ private class CropImageView extends android.view.View {
+  private final Bitmap image; private final android.graphics.Paint paint=new android.graphics.Paint(3);
+  private float scale,offsetX,offsetY,lastX,lastY; private boolean ready=false;
+  CropImageView(Bitmap bitmap){super(MainActivity.this);image=bitmap;setBackgroundColor(0xFFE2E8DD);}
+  private void setup(){if(ready||getWidth()==0||getHeight()==0)return;scale=Math.max((float)getWidth()/image.getWidth(),(float)getHeight()/image.getHeight());ready=true;clamp();}
+  private void clamp(){float minX=getWidth()-image.getWidth()*scale,minY=getHeight()-image.getHeight()*scale;offsetX=Math.min(0,Math.max(minX,offsetX));offsetY=Math.min(0,Math.max(minY,offsetY));}
+  @Override protected void onDraw(android.graphics.Canvas canvas){super.onDraw(canvas);setup();if(!ready)return;canvas.save();canvas.clipRect(0,0,getWidth(),getHeight());android.graphics.RectF dst=new android.graphics.RectF(offsetX,offsetY,offsetX+image.getWidth()*scale,offsetY+image.getHeight()*scale);canvas.drawBitmap(image,null,dst,paint);canvas.restore();}
+  @Override public boolean onTouchEvent(android.view.MotionEvent e){setup();if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){lastX=e.getX();lastY=e.getY();return true;}if(e.getAction()==android.view.MotionEvent.ACTION_MOVE){offsetX+=e.getX()-lastX;offsetY+=e.getY()-lastY;lastX=e.getX();lastY=e.getY();clamp();invalidate();return true;}return e.getAction()==android.view.MotionEvent.ACTION_UP||e.getAction()==android.view.MotionEvent.ACTION_CANCEL;}
+  Bitmap createCroppedBitmap(int outW,int outH){setup();int left=Math.max(0,Math.min(image.getWidth()-1,Math.round(-offsetX/scale)));int top=Math.max(0,Math.min(image.getHeight()-1,Math.round(-offsetY/scale)));int cw=Math.max(1,Math.min(image.getWidth()-left,Math.round(getWidth()/scale)));int ch=Math.max(1,Math.min(image.getHeight()-top,Math.round(getHeight()/scale)));Bitmap piece=Bitmap.createBitmap(image,left,top,cw,ch);Bitmap result=Bitmap.createScaledBitmap(piece,outW,outH,true);if(piece!=image)piece.recycle();return result;}
  }
  private void info(String s) { new AlertDialog.Builder(this).setMessage(s).setPositiveButton("확인",null).show(); }
 }
