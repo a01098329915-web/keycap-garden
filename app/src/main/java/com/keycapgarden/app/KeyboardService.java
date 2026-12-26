@@ -117,9 +117,9 @@ public class KeyboardService extends InputMethodService {
         String[] tools={"😊","📋","번역","✏ 그림","높이 −","높이 +","⚙"};
         for(String s:tools){Button b=key(s,12);bar.addView(b,new LinearLayout.LayoutParams(0,dp(37),1));b.setOnClickListener(v->{if(s.equals("😊")){flush();emojiMode=!emojiMode;translationMode=false;drawingMode=false;buildKeyboard();}else if(s.equals("📋"))pasteClipboard();else if(s.equals("번역")){flush();translationMode=!translationMode;emojiMode=false;drawingMode=false;buildKeyboard();}else if(s.equals("✏ 그림")){flush();drawingMode=!drawingMode;emojiMode=false;translationMode=false;buildKeyboard();}else if(s.equals("높이 −"))changeKeyboardHeight(-20);else if(s.equals("높이 +"))changeKeyboardHeight(20);else try{startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(Exception ignored){}});}
         root.addView(bar);
-        if(emojiMode){buildEmojiPanel();return;}
-        if(translationMode){buildTranslationPanel();return;}
-        if(drawingMode){buildDrawingPanel();return;}
+        if(emojiMode){buildEmojiPanel();setInputView(root);return;}
+        if(translationMode){buildTranslationPanel();setInputView(root);return;}
+        if(drawingMode){buildDrawingPanel();setInputView(root);return;}
         String layout=prefs.getString("layout","두벌식");
         if(symbols){row(new String[]{"1","2","3","4","5","6","7","8","9","0"});row(new String[]{"@","#","$","%","&","-","+","(",")","/"});}
         else if(english){String[] r1={"q","w","e","r","t","y","u","i","o","p"},r2={"a","s","d","f","g","h","j","k","l"},r3={"⇧","z","x","c","v","b","n","m","⌫"};if(shifted){for(int i=0;i<r1.length;i++)r1[i]=r1[i].toUpperCase();for(int i=0;i<r2.length;i++)r2[i]=r2[i].toUpperCase();for(int i=1;i<r3.length-1;i++)r3[i]=r3[i].toUpperCase();}row(r1);row(r2);row(r3);}
@@ -130,6 +130,7 @@ public class KeyboardService extends InputMethodService {
         String[] labels={"?123","한/영","🌐",",","띄어쓰기",".","↵"};float[] weights={1.2f,1.1f,.9f,.8f,3.2f,.8f,1.1f};
         for(int i=0;i<labels.length;i++){final String s=labels[i];Button b=key(s,s.length()>3?11:13);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(43),weights[i]);lp.setMargins(dp(2),dp(3),dp(2),dp(2));bottom.addView(b,lp);b.setOnClickListener(v->{if(s.equals("?123")){flush();symbols=!symbols;buildKeyboard();}else if(s.equals("한/영")||s.equals("🌐")){flush();english=!english;shifted=false;symbols=false;buildKeyboard();}else if(s.equals("띄어쓰기"))commitDirect(" ");else if(s.equals("↵")){flush();InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.commitText("\n",1);}else commitDirect(s);});}
         root.addView(bottom);
+        setInputView(root);
     }
 
     private void changeKeyboardHeight(int delta){
@@ -286,7 +287,6 @@ public class KeyboardService extends InputMethodService {
             Button b=key(s,s.length()>1?12:16);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(43),1);lp.setMargins(dp(2),dp(3),dp(2),dp(3));r.addView(b,lp);
             b.setOnClickListener(v->handle(s));
-            b.setOnTouchListener((v,event)->{if(event.getAction()==MotionEvent.ACTION_DOWN){v.performClick();return true;}return true;});
         }
         root.addView(r);
     }
