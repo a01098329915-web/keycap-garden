@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
    CropImageView preview=new CropImageView(source);
    float ratio=(float)targetH/targetW;
    LinearLayout holder=new LinearLayout(this);holder.setOrientation(1);holder.setPadding(dp(12),dp(8),dp(12),dp(8));
-   TextView hint=new TextView(this);hint.setText("사진을 손가락으로 드래그해 원하는 위치를 맞춰 주세요. 미리보기 비율은 실제 키보드와 같아요.");hint.setTextSize(13);holder.addView(hint);
+   TextView hint=new TextView(this);hint.setText("한 손가락으로 사진 위치를 옮기고 두 손가락으로 확대·축소해 주세요. 미리보기 비율은 실제 키보드와 같아요.");hint.setTextSize(13);holder.addView(hint);
    int previewH=Math.max(dp(120),Math.round(getResources().getDisplayMetrics().widthPixels*ratio)-dp(48));
    holder.addView(preview,new LinearLayout.LayoutParams(-1,previewH));
    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("키보드 배경 위치 조정")
