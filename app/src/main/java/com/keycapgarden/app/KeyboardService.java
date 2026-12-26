@@ -3,6 +3,10 @@ package com.keycapgarden.app;
 import android.inputmethodservice.InputMethodService;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import java.io.InputStream;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
 import android.net.Uri;
@@ -42,14 +46,23 @@ public class KeyboardService extends InputMethodService {
     }
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     @Override public void onCreate(){super.onCreate();prefs=getSharedPreferences("my_key_garden",MODE_PRIVATE);}
-    @Override public void onStartInput(EditorInfo attribute, boolean restarting){super.onStartInput(attribute,restarting);resetComposer();}
-    @Override public void onFinishInput(){resetComposer();super.onFinishInput();}
+    @Override public void onStartInput(EditorInfo attribute, boolean restarting){super.onStartInput(attribute,restarting);flush();resetComposer();}
+    @Override public void onFinishInput(){flush();resetComposer();super.onFinishInput();}
     @Override public View onCreateInputView(){buildKeyboard();return root;}
     private void resetComposer(){cho=-1;jung=-1;jong=0;shifted=false;emojiMode=false;}
+    private void applyKeyboardBackground(){
+        String uri=prefs.getString("background_uri","");
+        if(uri.isEmpty()){root.setBackgroundColor(0xFFF0F3EB);return;}
+        try(InputStream in=getContentResolver().openInputStream(Uri.parse(uri))){
+            Bitmap bitmap=BitmapFactory.decodeStream(in);
+            if(bitmap!=null){BitmapDrawable bg=new BitmapDrawable(getResources(),bitmap);bg.setGravity(Gravity.FILL);root.setBackground(bg);}
+            else root.setBackgroundColor(0xFFF0F3EB);
+        }catch(Exception e){root.setBackgroundColor(0xFFF0F3EB);}
+    }
     private GradientDrawable shape(){GradientDrawable d=new GradientDrawable();d.setColor(0xFFFFFEFA);d.setCornerRadius(dp(9));d.setStroke(dp(1),0xFFD8DED2);return d;}
     private Button key(String s,int size){Button b=new Button(this);b.setText(s);b.setTextSize(size);b.setTextColor(0xFF344333);b.setAllCaps(false);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setBackground(shape());return b;}
     private void buildKeyboard(){
-        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(5),dp(6),dp(5),dp(7));root.setBackgroundColor(0xFFF0F3EB);
+        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(5),dp(6),dp(5),dp(7));applyKeyboardBackground();
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         String[] tools={"😊","📋","번역","⚙"};
         for(String s:tools){Button b=key(s,12);bar.addView(b,new LinearLayout.LayoutParams(0,dp(37),1));b.setOnClickListener(v->{if(s.equals("😊")){flush();emojiMode=!emojiMode;buildKeyboard();}else if(s.equals("📋"))pasteClipboard();else if(s.equals("번역"))commitDirect("번역 기능은 아직 준비 중입니다.");else try{startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(Exception ignored){}});}
@@ -100,7 +113,7 @@ public class KeyboardService extends InputMethodService {
     private String shiftedConsonant(String s){if(!shifted)return s;shifted=false;switch(s){case "ㄱ":return "ㄲ";case "ㄷ":return "ㄸ";case "ㅂ":return "ㅃ";case "ㅅ":return "ㅆ";case "ㅈ":return "ㅉ";default:return s;}}
     private int finalFor(String c){return find(T,c);}
     private void typeConsonant(String raw){
-        String s=shiftedConsonant(raw);int l=find(L,s);if(l<0){commitDirect(s);return;}
+        String s=shiftedConsonant(raw);playSound();int l=find(L,s);if(l<0){commitDirect(s);return;}
         if(cho<0){cho=l;showComposition();return;}
         if(jung<0){flush();cho=l;showComposition();return;}
         if(jong==0){int t=finalFor(s);if(t>0){jong=t;showComposition();}else{flush();cho=l;showComposition();}return;}
@@ -109,18 +122,19 @@ public class KeyboardService extends InputMethodService {
         flush();cho=l;showComposition();
     }
     private void typeVowel(String s){
-        int v=find(V,s);if(v<0){commitDirect(s);return;}
+        playSound();int v=find(V,s);if(v<0){commitDirect(s);return;}
         if(cho<0){cho=11;jung=v;showComposition();return;}
         if(jung<0){jung=v;showComposition();return;}
         if(jong==0){String cv=VOWELS.get(V[jung]+s);if(cv!=null){jung=find(V,cv);showComposition();}else{flush();cho=11;jung=v;showComposition();}return;}
-        String oldFinal=T[jong], keep=oldFinal, move=oldFinal;
+        String oldFinal=T[jong], keep="", move=oldFinal;
         for(Map.Entry<String,String> e:DOUBLE_FINAL.entrySet())if(e.getValue().equals(oldFinal)){keep=e.getKey().substring(0,1);move=e.getKey().substring(1);break;}
-        int moved=find(L,move);int kept=find(T,keep);
+        int moved=find(L,move);int kept=keep.isEmpty()?0:find(T,keep);
         if(moved>=0){jong=kept;showComposition();flush();cho=moved;jung=v;showComposition();}
-        else{jong=0;showComposition();flush();cho=11;jung=v;showComposition();}
+        else{flush();cho=11;jung=v;showComposition();}
+        playSound();
     }
     private void handle(String s){
-        if(s.equals("⌫")){if(cho!=-1||jung!=-1){flush();InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.deleteSurroundingText(1,0);}else{InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.deleteSurroundingText(1,0);}return;}
+        if(s.equals("⌫")){InputConnection ic=getCurrentInputConnection();if(cho!=-1||jung!=-1){if(jong>0)jong=0;else if(jung>=0)jung=-1;else cho=-1;if(cho<0&&jung<0){if(ic!=null)ic.finishComposingText();}else showComposition();}else if(ic!=null)ic.deleteSurroundingText(1,0);playSound();return;}
         if(s.equals("⇧")){shifted=!shifted;return;}
         if(english||symbols){if(s.equals(" "))commitDirect(" ");else commitDirect(s);return;}
         if(s.length()>1){if(prefs.getString("layout","두벌식").equals("천지인")){commitDirect(s.substring(0,1));}else commitDirect(s);return;}
