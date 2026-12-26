@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
                 try {
                     intent = params.createIntent();
                     startActivityForResult(intent, FILE_CHOOSER_REQUEST);
-                } catch (ActivityNotFoundException | RuntimeException e) {
+                } catch (RuntimeException e) {
                     fileCallback = null;
                     callback.onReceiveValue(null);
                     return false;
