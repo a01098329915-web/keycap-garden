@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
   for(int i=0;i<2;i++){LinearLayout r=new LinearLayout(this);for(int j=i*4;j<i*4+4;j++){final String name=chars[j];LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setGravity(Gravity.CENTER);card.setPadding(dp(3),dp(8),dp(3),dp(8));boolean chosen=prefs.getString("character","하치와레").equals(name);card.setBackground(round(chosen?0xFFD8F2FC:0xFFFFFFFF,chosen?0xFF176A87:0xFFE5DDE0,dp(18)));card.addView(heading(faces[j],25));TextView nm=label(name);nm.setGravity(Gravity.CENTER);card.addView(nm);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(92),1);cp.setMargins(dp(3),dp(3),dp(3),dp(3));r.addView(card,cp);card.setOnClickListener(v->{prefs.edit().putString("character",name).apply();status.setText(name+" 캐릭터를 선택했어요. 키보드를 다시 열어 적용하세요.");recreate();});}page.addView(r);}
   addSectionTitle(page,"터치음");
   LinearLayout modes=new LinearLayout(this);
-  for(String mode:new String[]{"기본음","목소리","혼합"}){Button b=softButton(mode);modes.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));b.setOnClickListener(v->{prefs.edit().putString("sound_mode",mode).apply();status.setText(mode+" 모드로 설정했어요.");});}
+  for(String mode:new String[]{"기본음","목소리","혼합"}){Button modeButton=softButton(mode);modes.addView(modeButton,new LinearLayout.LayoutParams(0,dp(48),1));modeButton.setOnClickListener(v->{prefs.edit().putString("sound_mode",mode).apply();status.setText(mode+" 모드로 설정했어요.");});}
   page.addView(modes);
   page.addView(label(prefs.getString("sound_uri","").isEmpty()?"기본 소리를 사용 중이에요.":"내 소리를 적용했어요."));
   addButton(page,"▶ 선택한 소리 미리 듣기",()->previewSound());
