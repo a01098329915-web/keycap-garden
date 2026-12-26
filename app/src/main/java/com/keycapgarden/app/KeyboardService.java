@@ -56,6 +56,8 @@ public class KeyboardService extends InputMethodService {
     private String loadedSoundUri="";
     private SharedPreferences prefs;
     private int cho=-1, jung=-1, jong=0;
+    private String cheonLastKey="", cheonVowelSequence="";
+    private long cheonLastTime=0;
     private static final String[] L={"ㄱ","ㄲ","ㄴ","ㄷ","ㄸ","ㄹ","ㅁ","ㅂ","ㅃ","ㅅ","ㅆ","ㅇ","ㅈ","ㅉ","ㅊ","ㅋ","ㅌ","ㅍ","ㅎ"};
     private static final String[] V={"ㅏ","ㅐ","ㅑ","ㅒ","ㅓ","ㅔ","ㅕ","ㅖ","ㅗ","ㅘ","ㅙ","ㅚ","ㅛ","ㅜ","ㅝ","ㅞ","ㅟ","ㅠ","ㅡ","ㅢ","ㅣ"};
     private static final String[] T={"","ㄱ","ㄲ","ㄳ","ㄴ","ㄵ","ㄶ","ㄷ","ㄹ","ㄺ","ㄻ","ㄼ","ㄽ","ㄾ","ㄿ","ㅀ","ㅁ","ㅂ","ㅄ","ㅅ","ㅆ","ㅇ","ㅈ","ㅊ","ㅋ","ㅌ","ㅍ","ㅎ"};
@@ -316,6 +318,74 @@ public class KeyboardService extends InputMethodService {
         if(moved>=0){jong=kept;showComposition();flush();cho=moved;jung=v;showComposition();}
         else{flush();cho=11;jung=v;showComposition();}
     }
+
+    private void handleCheonjiin(String key){
+        long now=System.currentTimeMillis();
+        if(key.equals("ㅣ")||key.equals("ㆍ")||key.equals("ㅡ")){
+            String candidate=(now-cheonLastTime<900)?cheonVowelSequence+key:key;
+            String vowel=cheonVowel(candidate);
+            if(vowel==null){
+                if(isCheonVowelPrefix(candidate)){cheonVowelSequence=candidate;cheonLastKey=key;cheonLastTime=now;playSound();return;}
+                candidate=key;vowel=cheonVowel(candidate);
+            }
+            if(vowel!=null){
+                if(cheonVowelSequence.length()>0 && now-cheonLastTime<900 && cho>=0 && jung>=0 && jong==0){
+                    jung=find(V,vowel);showComposition();
+                }else typeVowel(vowel);
+                cheonVowelSequence=candidate;cheonLastKey=key;cheonLastTime=now;return;
+            }
+            cheonVowelSequence=candidate;cheonLastKey=key;cheonLastTime=now;playSound();return;
+        }
+        cheonVowelSequence="";
+        String chars;
+        switch(key){
+            case "ㄱㅋ": chars="ㄱㅋㄲ"; break;
+            case "ㄴㄹ": chars="ㄴㄹ"; break;
+            case "ㄷㅌ": chars="ㄷㅌㄸ"; break;
+            case "ㅂㅍ": chars="ㅂㅍㅃ"; break;
+            case "ㅅㅎ": chars="ㅅㅎㅆ"; break;
+            case "ㅈㅊ": chars="ㅈㅊㅉ"; break;
+            case "ㅇㅁ": chars="ㅇㅁ"; break;
+            case "ㅠㅜ": chars="ㅠㅜ"; break;
+            default: commitDirect(key);return;
+        }
+        int index=0;
+        if(key.equals(cheonLastKey)&&now-cheonLastTime<850&&cho>=0&&jung<0){
+            index=(chars.indexOf(L[cho])+1)%chars.length();
+            if(index<0)index=0;
+            cho=find(L,String.valueOf(chars.charAt(index)));
+            showComposition();playSound();
+        }else{
+            String first=String.valueOf(chars.charAt(0));
+            typeConsonant(first);
+        }
+        cheonLastKey=key;cheonLastTime=now;
+    }
+    private String cheonVowel(String sequence){
+        switch(sequence){
+            case "ㅣ": return "ㅣ";
+            case "ㅡ": return "ㅡ";
+            case "ㅣㆍ": return "ㅏ";
+            case "ㅣㆍㆍ": return "ㅑ";
+            case "ㆍㅣ": return "ㅓ";
+            case "ㆍㆍㅣ": return "ㅕ";
+            case "ㆍㅡ": return "ㅗ";
+            case "ㆍㆍㅡ": return "ㅛ";
+            case "ㅡㆍ": return "ㅜ";
+            case "ㅡㆍㆍ": return "ㅠ";
+            case "ㅣㆍㅣ": return "ㅐ";
+            case "ㆍㅣㅣ": return "ㅔ";
+            case "ㅣㆍㅣㆍ": return "ㅒ";
+            case "ㆍㅣㅣㆍ": return "ㅖ";
+            default: return null;
+        }
+    }
+    private boolean isCheonVowelPrefix(String sequence){
+        String[] valid={"ㅣ","ㅡ","ㅣㆍ","ㅣㆍㆍ","ㆍㅣ","ㆍㆍㅣ","ㆍㅡ","ㆍㆍㅡ","ㅡㆍ","ㅡㆍㆍ","ㅣㆍㅣ","ㆍㅣㅣ","ㅣㆍㅣㆍ","ㆍㅣㅣㆍ"};
+        for(String v:valid)if(v.startsWith(sequence))return true;
+        return false;
+    }
+
     private void handle(String s){
         if(s.equals("⌫")){
             InputConnection ic=getCurrentInputConnection();
