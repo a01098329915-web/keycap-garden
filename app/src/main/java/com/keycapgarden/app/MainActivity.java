@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
   addButton(page,"배경 사진 선택",()->pick(PICK_BG,"image/*"));
   addButton(page,"타건음 파일 선택",()->pick(PICK_SOUND,"audio/*"));
   addButton(page,"이모지 기능 안내",()->info("키보드 위쪽 😊 버튼에서 이모지를 입력할 수 있어요."));
-  addButton(page,"번역 기능 안내",()->info("번역 기능은 아직 연결 전이며, 다음 업데이트에서 번역 서비스를 연결할 예정이에요."));
+  addButton(page,"번역 기능 안내",()->info("키보드 위쪽 번역 버튼에서 한국어, 영어, 일본어, 중국어 번역을 사용할 수 있어요. 인터넷 연결이 필요합니다."));
   ScrollView scroll=new ScrollView(this); scroll.addView(page); setContentView(scroll);
  }
  private void addButton(LinearLayout page,String label,Runnable action) { Button b=new Button(this); b.setText(label); b.setAllCaps(false); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=10; page.addView(b,lp); b.setOnClickListener(v->action.run()); }
