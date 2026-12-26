@@ -17,6 +17,18 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.EditText;
+import android.widget.TextView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
+import android.os.Handler;
+import android.os.Looper;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import org.json.JSONObject;
 import android.content.Intent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -25,7 +37,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class KeyboardService extends InputMethodService {
-    private boolean english=false, symbols=false, shifted=false, emojiMode=false;
+    private boolean english=false, symbols=false, shifted=false, emojiMode=false, translationMode=false;
     private LinearLayout root;
     private MediaPlayer player;
     private SharedPreferences prefs;
@@ -65,9 +77,10 @@ public class KeyboardService extends InputMethodService {
         root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(5),dp(6),dp(5),dp(7));applyKeyboardBackground();
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         String[] tools={"😊","📋","번역","⚙"};
-        for(String s:tools){Button b=key(s,12);bar.addView(b,new LinearLayout.LayoutParams(0,dp(37),1));b.setOnClickListener(v->{if(s.equals("😊")){flush();emojiMode=!emojiMode;buildKeyboard();}else if(s.equals("📋"))pasteClipboard();else if(s.equals("번역"))commitDirect("번역 기능은 아직 준비 중입니다.");else try{startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(Exception ignored){}});}
+        for(String s:tools){Button b=key(s,12);bar.addView(b,new LinearLayout.LayoutParams(0,dp(37),1));b.setOnClickListener(v->{if(s.equals("😊")){flush();emojiMode=!emojiMode;translationMode=false;buildKeyboard();}else if(s.equals("📋"))pasteClipboard();else if(s.equals("번역")){flush();translationMode=!translationMode;emojiMode=false;buildKeyboard();}else try{startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(Exception ignored){}});}
         root.addView(bar);
         if(emojiMode){buildEmojiPanel();return;}
+        if(translationMode){buildTranslationPanel();return;}
         String layout=prefs.getString("layout","두벌식");
         if(symbols){row(new String[]{"1","2","3","4","5","6","7","8","9","0"});row(new String[]{"@","#","$","%","&","-","+","(",")","/"});}
         else if(english){row(new String[]{"q","w","e","r","t","y","u","i","o","p"});row(new String[]{"a","s","d","f","g","h","j","k","l"});row(new String[]{"⇧","z","x","c","v","b","n","m","⌫"});}
@@ -79,6 +92,44 @@ public class KeyboardService extends InputMethodService {
         for(int i=0;i<labels.length;i++){final String s=labels[i];Button b=key(s,s.length()>3?11:13);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(43),weights[i]);lp.setMargins(dp(2),dp(3),dp(2),dp(2));bottom.addView(b,lp);b.setOnClickListener(v->{if(s.equals("?123")){flush();symbols=!symbols;buildKeyboard();}else if(s.equals("한/영")||s.equals("🌐")){flush();english=!english;symbols=false;buildKeyboard();}else if(s.equals("띄어쓰기"))commitDirect(" ");else if(s.equals("↵")){flush();InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.commitText("\n",1);}else commitDirect(s);});}
         root.addView(bottom);
     }
+
+    private void buildTranslationPanel(){
+        TextView heading=new TextView(this);heading.setText("번역");heading.setTextSize(16);heading.setTextColor(0xFF344333);heading.setPadding(dp(6),dp(4),dp(6),dp(4));root.addView(heading);
+        EditText source=new EditText(this);source.setTextSize(15);source.setMinLines(2);source.setMaxLines(4);source.setHint("번역할 문장을 입력하세요");
+        InputConnection ic=getCurrentInputConnection();if(ic!=null){CharSequence selected=ic.getSelectedText(0);if(selected!=null)source.setText(selected);}
+        root.addView(source,new LinearLayout.LayoutParams(-1,dp(78)));
+        Spinner languages=new Spinner(this);String[] pairs={"한국어 → 영어","영어 → 한국어","한국어 → 일본어","일본어 → 한국어","한국어 → 중국어","중국어 → 한국어"};
+        languages.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,pairs));root.addView(languages);
+        TextView result=new TextView(this);result.setText("번역 결과가 여기에 표시됩니다.");result.setTextSize(15);result.setTextColor(0xFF344333);result.setPadding(dp(8),dp(8),dp(8),dp(8));result.setBackground(shape());root.addView(result,new LinearLayout.LayoutParams(-1,dp(75)));
+        LinearLayout actions=new LinearLayout(this);actions.setGravity(Gravity.CENTER);
+        Button translate=key("번역하기",13);Button insert=key("번역문 입력",12);Button back=key("키보드로",12);
+        for(Button b:new Button[]{translate,insert,back}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(40),1);lp.setMargins(dp(2),dp(4),dp(2),dp(4));actions.addView(b,lp);}root.addView(actions);
+        final String[] translated={""};
+        translate.setOnClickListener(v->{
+            String text=source.getText().toString().trim();if(text.isEmpty()){result.setText("번역할 문장을 입력해 주세요.");return;}
+            translate.setEnabled(false);result.setText("번역 중...");
+            String pair;switch(languages.getSelectedItemPosition()){case 1:pair="en|ko";break;case 2:pair="ko|ja";break;case 3:pair="ja|ko";break;case 4:pair="ko|zh-CN";break;case 5:pair="zh-CN|ko";break;default:pair="ko|en";}
+            new Thread(()->{
+                String answer=null,error=null;
+                try{
+                    String query=URLEncoder.encode(text,"UTF-8");
+                    URL url=new URL("https://api.mymemory.translated.net/get?q="+query+"&langpair="+pair);
+                    HttpURLConnection c=(HttpURLConnection)url.openConnection();c.setRequestMethod("GET");c.setConnectTimeout(10000);c.setReadTimeout(15000);
+                    try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){
+                        StringBuilder body=new StringBuilder();String line;while((line=reader.readLine())!=null)body.append(line);
+                        JSONObject json=new JSONObject(body.toString());JSONObject data=json.optJSONObject("responseData");
+                        if(data!=null)answer=data.optString("translatedText",null);
+                        if(answer==null||answer.isEmpty())error="번역 결과를 받아오지 못했어요.";
+                    }finally{c.disconnect();}
+                }catch(Exception e){error="번역 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.";}
+                final String value=answer,problem=error;
+                new Handler(Looper.getMainLooper()).post(()->{translate.setEnabled(true);if(value!=null){translated[0]=value;result.setText(value);}else result.setText(problem);});
+            }).start();
+        });
+        insert.setOnClickListener(v->{if(!translated[0].isEmpty()){commitDirect(translated[0]);translationMode=false;buildKeyboard();}});
+        back.setOnClickListener(v->{translationMode=false;buildKeyboard();});
+    }
+
     private void buildEmojiPanel(){
         LinearLayout cats=new LinearLayout(this);cats.setGravity(Gravity.CENTER);
         String[] categories={"😀 얼굴","🐻 동물","🍔 음식","⚽ 활동","🚗 이동","💡 물건","❤️ 기호","🎌 깃발"};
