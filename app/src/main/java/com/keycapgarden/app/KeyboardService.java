@@ -399,6 +399,10 @@ public class KeyboardService extends InputMethodService {
             }else if(ic!=null)ic.deleteSurroundingText(1,0);
             playSound();return;
         }
+        if(prefs.getString("layout","두벌식").equals("천지인") &&
+                (s.equals("ㅣ")||s.equals("ㆍ")||s.equals("ㅡ")||s.length()>1)){
+            handleCheonjiin(s);return;
+        }
         if(s.equals("⇧")){shifted=!shifted;buildKeyboard();return;}
         if(english||symbols){if(s.equals(" "))commitDirect(" ");else commitDirect(english&&shifted?s.toUpperCase():s);if(shifted){shifted=false;buildKeyboard();}return;}
         if(s.length()>1){if(prefs.getString("layout","두벌식").equals("천지인")){commitDirect(s.substring(0,1));}else commitDirect(s);return;}
