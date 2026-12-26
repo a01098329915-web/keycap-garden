@@ -91,14 +91,14 @@ public class KeyboardService extends InputMethodService {
         applyKeyboardBackground();
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         String[] tools={"😊","📋","번역","✏ 그림","높이 −","높이 +","⚙"};
-        for(String s:tools){Button b=key(s,12);bar.addView(b,new LinearLayout.LayoutParams(0,dp(37),1));b.setOnClickListener(v->{if(s.equals("😊")){flush();emojiMode=!emojiMode;translationMode=false;buildKeyboard();}else if(s.equals("📋"))pasteClipboard();else if(s.equals("번역")){flush();translationMode=!translationMode;emojiMode=false;buildKeyboard();}else try{startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(Exception ignored){}});}
+        for(String s:tools){Button b=key(s,12);bar.addView(b,new LinearLayout.LayoutParams(0,dp(37),1));b.setOnClickListener(v->{if(s.equals("😊")){flush();emojiMode=!emojiMode;translationMode=false;drawingMode=false;buildKeyboard();}else if(s.equals("📋"))pasteClipboard();else if(s.equals("번역")){flush();translationMode=!translationMode;emojiMode=false;drawingMode=false;buildKeyboard();}else if(s.equals("✏ 그림")){flush();drawingMode=!drawingMode;emojiMode=false;translationMode=false;buildKeyboard();}else if(s.equals("높이 −"))changeKeyboardHeight(-20);else if(s.equals("높이 +"))changeKeyboardHeight(20);else try{startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(Exception ignored){}});}
         root.addView(bar);
         if(emojiMode){buildEmojiPanel();return;}
         if(translationMode){buildTranslationPanel();return;}
         if(drawingMode){buildDrawingPanel();return;}
         String layout=prefs.getString("layout","두벌식");
         if(symbols){row(new String[]{"1","2","3","4","5","6","7","8","9","0"});row(new String[]{"@","#","$","%","&","-","+","(",")","/"});}
-        else if(english){row(new String[]{"q","w","e","r","t","y","u","i","o","p"});row(new String[]{"a","s","d","f","g","h","j","k","l"});row(new String[]{"⇧","z","x","c","v","b","n","m","⌫"});}
+        else if(english){String[] r1={"q","w","e","r","t","y","u","i","o","p"},r2={"a","s","d","f","g","h","j","k","l"},r3={"⇧","z","x","c","v","b","n","m","⌫"};if(shifted){for(int i=0;i<r1.length;i++)r1[i]=r1[i].toUpperCase();for(int i=0;i<r2.length;i++)r2[i]=r2[i].toUpperCase();for(int i=1;i<r3.length-1;i++)r3[i]=r3[i].toUpperCase();}row(r1);row(r2);row(r3);}
         else if(layout.equals("천지인")){row(new String[]{"ㅣ","ㆍ","ㅡ","⌫"});row(new String[]{"ㄱㅋ","ㄴㄹ","ㄷㅌ","ㅂㅍ"});row(new String[]{"ㅅㅎ","ㅈㅊ","ㅇㅁ","ㅠㅜ"});}
         else if(layout.equals("단모음")){row(new String[]{"ㅂ","ㅈ","ㄷ","ㄱ","ㅅ","ㅛ","ㅕ","ㅑ","ㅐ","ㅔ"});row(new String[]{"ㅁ","ㄴ","ㅇ","ㄹ","ㅎ","ㅗ","ㅓ","ㅏ","ㅣ"});row(new String[]{"⇧","ㅋ","ㅌ","ㅊ","ㅍ","ㅠ","ㅜ","ㅡ","⌫"});}
         else{row(new String[]{"ㅂ","ㅈ","ㄷ","ㄱ","ㅅ","ㅛ","ㅕ","ㅑ","ㅐ","ㅔ"});row(new String[]{"ㅁ","ㄴ","ㅇ","ㄹ","ㅎ","ㅗ","ㅓ","ㅏ","ㅣ"});row(new String[]{"⇧","ㅋ","ㅌ","ㅊ","ㅍ","ㅠ","ㅜ","ㅡ","⌫"});}
@@ -285,8 +285,8 @@ public class KeyboardService extends InputMethodService {
     }
     private void handle(String s){
         if(s.equals("⌫")){InputConnection ic=getCurrentInputConnection();if(cho!=-1||jung!=-1){if(jong>0)jong=0;else if(jung>=0)jung=-1;else cho=-1;if(cho<0&&jung<0){if(ic!=null)ic.finishComposingText();}else showComposition();}else if(ic!=null)ic.deleteSurroundingText(1,0);playSound();return;}
-        if(s.equals("⇧")){shifted=!shifted;return;}
-        if(english||symbols){if(s.equals(" "))commitDirect(" ");else commitDirect(s);return;}
+        if(s.equals("⇧")){shifted=!shifted;buildKeyboard();return;}
+        if(english||symbols){if(s.equals(" "))commitDirect(" ");else commitDirect(english&&shifted?s.toUpperCase():s);if(shifted){shifted=false;buildKeyboard();}return;}
         if(s.length()>1){if(prefs.getString("layout","두벌식").equals("천지인")){commitDirect(s.substring(0,1));}else commitDirect(s);return;}
         if(find(L,s)>=0)typeConsonant(s);else if(find(V,s)>=0)typeVowel(s);else commitDirect(s);
     }
