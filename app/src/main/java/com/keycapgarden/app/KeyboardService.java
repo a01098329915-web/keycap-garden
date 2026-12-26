@@ -5,6 +5,16 @@ import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.os.Build;
+import android.view.inputmethod.InputContentInfo;
+import java.io.File;
+import java.io.FileOutputStream;
 import android.graphics.drawable.BitmapDrawable;
 import java.io.InputStream;
 import android.graphics.drawable.GradientDrawable;
@@ -37,7 +47,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class KeyboardService extends InputMethodService {
-    private boolean english=false, symbols=false, shifted=false, emojiMode=false, translationMode=false;
+    private boolean english=false, symbols=false, shifted=false, emojiMode=false, translationMode=false, drawingMode=false;
+    private DrawingView drawingView;
     private LinearLayout root;
     private MediaPlayer player;
     private SharedPreferences prefs;
@@ -74,13 +85,17 @@ public class KeyboardService extends InputMethodService {
     private GradientDrawable shape(){GradientDrawable d=new GradientDrawable();d.setColor(0xFFFFFEFA);d.setCornerRadius(dp(9));d.setStroke(dp(1),0xFFD8DED2);return d;}
     private Button key(String s,int size){Button b=new Button(this);b.setText(s);b.setTextSize(size);b.setTextColor(0xFF344333);b.setAllCaps(false);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setBackground(shape());return b;}
     private void buildKeyboard(){
-        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(5),dp(6),dp(5),dp(7));applyKeyboardBackground();
+        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(5),dp(6),dp(5),dp(7));
+        int keyboardHeight=prefs.getInt("keyboard_height",250);
+        root.setLayoutParams(new ViewGroup.LayoutParams(-1,dp(keyboardHeight)));
+        applyKeyboardBackground();
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
-        String[] tools={"😊","📋","번역","⚙"};
+        String[] tools={"😊","📋","번역","✏ 그림","높이 −","높이 +","⚙"};
         for(String s:tools){Button b=key(s,12);bar.addView(b,new LinearLayout.LayoutParams(0,dp(37),1));b.setOnClickListener(v->{if(s.equals("😊")){flush();emojiMode=!emojiMode;translationMode=false;buildKeyboard();}else if(s.equals("📋"))pasteClipboard();else if(s.equals("번역")){flush();translationMode=!translationMode;emojiMode=false;buildKeyboard();}else try{startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(Exception ignored){}});}
         root.addView(bar);
         if(emojiMode){buildEmojiPanel();return;}
         if(translationMode){buildTranslationPanel();return;}
+        if(drawingMode){buildDrawingPanel();return;}
         String layout=prefs.getString("layout","두벌식");
         if(symbols){row(new String[]{"1","2","3","4","5","6","7","8","9","0"});row(new String[]{"@","#","$","%","&","-","+","(",")","/"});}
         else if(english){row(new String[]{"q","w","e","r","t","y","u","i","o","p"});row(new String[]{"a","s","d","f","g","h","j","k","l"});row(new String[]{"⇧","z","x","c","v","b","n","m","⌫"});}
@@ -91,6 +106,80 @@ public class KeyboardService extends InputMethodService {
         String[] labels={"?123","한/영","🌐",",","띄어쓰기",".","↵"};float[] weights={1.2f,1.1f,.9f,.8f,3.2f,.8f,1.1f};
         for(int i=0;i<labels.length;i++){final String s=labels[i];Button b=key(s,s.length()>3?11:13);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(43),weights[i]);lp.setMargins(dp(2),dp(3),dp(2),dp(2));bottom.addView(b,lp);b.setOnClickListener(v->{if(s.equals("?123")){flush();symbols=!symbols;buildKeyboard();}else if(s.equals("한/영")||s.equals("🌐")){flush();english=!english;symbols=false;buildKeyboard();}else if(s.equals("띄어쓰기"))commitDirect(" ");else if(s.equals("↵")){flush();InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.commitText("\n",1);}else commitDirect(s);});}
         root.addView(bottom);
+    }
+
+    private void changeKeyboardHeight(int delta){
+        int h=Math.max(190,Math.min(380,prefs.getInt("keyboard_height",250)+delta));
+        prefs.edit().putInt("keyboard_height",h).apply();buildKeyboard();
+    }
+    private void buildDrawingPanel(){
+        TextView title=new TextView(this);title.setText("그림 그리기");title.setTextSize(15);title.setTextColor(0xFF344333);title.setPadding(dp(5),dp(2),dp(5),dp(4));root.addView(title);
+        drawingView=new DrawingView();
+        LinearLayout.LayoutParams canvasParams=new LinearLayout.LayoutParams(-1,0,1);
+        canvasParams.setMargins(dp(2),dp(2),dp(2),dp(4));root.addView(drawingView,canvasParams);
+        LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);
+        Button undo=key("되돌리기",11),clear=key("전체 지우기",11),send=key("그림 보내기",12),back=key("키보드",11);
+        for(Button b:new Button[]{undo,clear,send,back}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(40),1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));controls.addView(b,lp);}root.addView(controls);
+        undo.setOnClickListener(v->{drawingView.undo();});
+        clear.setOnClickListener(v->{drawingView.clear();});
+        send.setOnClickListener(v->{sendDrawing();});
+        back.setOnClickListener(v->{drawingMode=false;buildKeyboard();});
+    }
+    private class DrawingView extends View {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final java.util.ArrayList<Path> paths=new java.util.ArrayList<>();
+        private final java.util.ArrayList<Integer> colors=new java.util.ArrayList<>();
+        private Path current;
+        DrawingView(){
+            super(KeyboardService.this);
+            setBackground(shape());paint.setColor(0xFF263B32);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(4));paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            for(int i=0;i<paths.size();i++){paint.setColor(colors.get(i));canvas.drawPath(paths.get(i),paint);}
+            if(current!=null){paint.setColor(0xFF263B32);canvas.drawPath(current,paint);}
+        }
+        @Override public boolean onTouchEvent(MotionEvent e){
+            float x=e.getX(),y=e.getY();
+            if(e.getAction()==MotionEvent.ACTION_DOWN){current=new Path();current.moveTo(x,y);invalidate();return true;}
+            if(e.getAction()==MotionEvent.ACTION_MOVE){if(current!=null){current.lineTo(x,y);invalidate();}return true;}
+            if(e.getAction()==MotionEvent.ACTION_UP){if(current!=null){paths.add(current);colors.add(0xFF263B32);current=null;invalidate();}return true;}
+            return true;
+        }
+        void undo(){if(!paths.isEmpty()){paths.remove(paths.size()-1);colors.remove(colors.size()-1);invalidate();}}
+        void clear(){paths.clear();colors.clear();current=null;invalidate();}
+        Bitmap exportBitmap(){
+            int w=Math.max(1,getWidth()),h=Math.max(1,getHeight());Bitmap bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+            Canvas c=new Canvas(bitmap);c.drawColor(0xFFFFFFFF);
+            for(int i=0;i<paths.size();i++){paint.setColor(colors.get(i));c.drawPath(paths.get(i),paint);}
+            if(current!=null){paint.setColor(0xFF263B32);c.drawPath(current,paint);}
+            return bitmap;
+        }
+    }
+    private void sendDrawing(){
+        if(drawingView==null)return;
+        if(drawingView.paths.isEmpty()&&drawingView.current==null){return;}
+        try{
+            File dir=new File(getFilesDir(),"drawings");if(!dir.exists())dir.mkdirs();
+            File file=new File(dir,"drawing_"+System.currentTimeMillis()+".png");
+            Bitmap bitmap=drawingView.exportBitmap();try(FileOutputStream out=new FileOutputStream(file)){bitmap.compress(Bitmap.CompressFormat.PNG,100,out);out.flush();}bitmap.recycle();
+            Uri uri=Uri.parse("content://"+getPackageName()+".drawings/drawings/"+file.getName());
+            if(Build.VERSION.SDK_INT>=25){
+                InputConnection ic=getCurrentInputConnection();
+                if(ic!=null){
+                    android.content.ClipDescription description=new android.content.ClipDescription("My Key Garden drawing",new String[]{"image/png"});
+                    InputContentInfo info=new InputContentInfo(uri,description,null);
+                    boolean accepted=ic.commitContent(info,InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,null);
+                    if(accepted){drawingMode=false;buildKeyboard();return;}
+                }
+            }
+            Intent share=new Intent(Intent.ACTION_SEND);share.setType("image/png");share.putExtra(Intent.EXTRA_STREAM,uri);
+            share.setClipData(ClipData.newUri(getContentResolver(),"My Key Garden drawing",uri));
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(Intent.createChooser(share,"그림 보내기").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }catch(Exception e){
+            android.widget.Toast.makeText(this,"그림을 보내지 못했어요. 앱의 이미지 전송 지원을 확인해 주세요.",android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     private void buildTranslationPanel(){
