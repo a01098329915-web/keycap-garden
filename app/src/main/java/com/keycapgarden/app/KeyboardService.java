@@ -74,6 +74,11 @@ public class KeyboardService extends InputMethodService {
     @Override public View onCreateInputView(){buildKeyboard();return root;}
     private void resetComposer(){cho=-1;jung=-1;jong=0;shifted=false;emojiMode=false;}
     private void applyKeyboardBackground(){
+        String file=prefs.getString("background_file","");
+        if(!file.isEmpty()){
+            Bitmap bitmap=BitmapFactory.decodeFile(file);
+            if(bitmap!=null){BitmapDrawable bg=new BitmapDrawable(getResources(),bitmap);bg.setGravity(Gravity.FILL);root.setBackground(bg);return;}
+        }
         String uri=prefs.getString("background_uri","");
         if(uri.isEmpty()){root.setBackgroundColor(0xFFF0F3EB);return;}
         try(InputStream in=getContentResolver().openInputStream(Uri.parse(uri))){
