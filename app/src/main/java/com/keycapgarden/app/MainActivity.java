@@ -71,12 +71,23 @@ public class MainActivity extends Activity {
  }
  private class CropImageView extends android.view.View {
   private final Bitmap image; private final android.graphics.Paint paint=new android.graphics.Paint(3);
-  private float scale,offsetX,offsetY,lastX,lastY; private boolean ready=false;
+  private float scale,baseScale,offsetX,offsetY,lastX,lastY,lastDistance; private boolean ready=false;
   CropImageView(Bitmap bitmap){super(MainActivity.this);image=bitmap;setBackgroundColor(0xFFE2E8DD);}
-  private void setup(){if(ready||getWidth()==0||getHeight()==0)return;scale=Math.max((float)getWidth()/image.getWidth(),(float)getHeight()/image.getHeight());ready=true;clamp();}
+  private void setup(){if(ready||getWidth()==0||getHeight()==0)return;scale=Math.max((float)getWidth()/image.getWidth(),(float)getHeight()/image.getHeight());baseScale=scale;ready=true;clamp();}
   private void clamp(){float minX=getWidth()-image.getWidth()*scale,minY=getHeight()-image.getHeight()*scale;offsetX=Math.min(0,Math.max(minX,offsetX));offsetY=Math.min(0,Math.max(minY,offsetY));}
   @Override protected void onDraw(android.graphics.Canvas canvas){super.onDraw(canvas);setup();if(!ready)return;canvas.save();canvas.clipRect(0,0,getWidth(),getHeight());android.graphics.RectF dst=new android.graphics.RectF(offsetX,offsetY,offsetX+image.getWidth()*scale,offsetY+image.getHeight()*scale);canvas.drawBitmap(image,null,dst,paint);canvas.restore();}
-  @Override public boolean onTouchEvent(android.view.MotionEvent e){setup();if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){lastX=e.getX();lastY=e.getY();return true;}if(e.getAction()==android.view.MotionEvent.ACTION_MOVE){offsetX+=e.getX()-lastX;offsetY+=e.getY()-lastY;lastX=e.getX();lastY=e.getY();clamp();invalidate();return true;}return e.getAction()==android.view.MotionEvent.ACTION_UP||e.getAction()==android.view.MotionEvent.ACTION_CANCEL;}
+  private float distance(android.view.MotionEvent e){if(e.getPointerCount()<2)return 0;float dx=e.getX(0)-e.getX(1),dy=e.getY(0)-e.getY(1);return (float)Math.sqrt(dx*dx+dy*dy);}
+  @Override public boolean onTouchEvent(android.view.MotionEvent e){
+   setup();int action=e.getActionMasked();
+   if(action==android.view.MotionEvent.ACTION_DOWN){lastX=e.getX();lastY=e.getY();lastDistance=0;return true;}
+   if(action==android.view.MotionEvent.ACTION_POINTER_DOWN){lastDistance=distance(e);return true;}
+   if(action==android.view.MotionEvent.ACTION_MOVE){
+    if(e.getPointerCount()>=2){float d=distance(e);if(lastDistance>0&&d>0){float factor=d/lastDistance;float old=scale;scale=Math.max(baseScale,Math.min(baseScale*4f,scale*factor));float cx=(e.getX(0)+e.getX(1))/2f,cy=(e.getY(0)+e.getY(1))/2f;float ratio=scale/old;offsetX=cx-(cx-offsetX)*ratio;offsetY=cy-(cy-offsetY)*ratio;clamp();invalidate();}lastDistance=d;return true;}
+    offsetX+=e.getX()-lastX;offsetY+=e.getY()-lastY;lastX=e.getX();lastY=e.getY();clamp();invalidate();return true;
+   }
+   if(action==android.view.MotionEvent.ACTION_POINTER_UP){lastDistance=0;lastX=e.getX(0);lastY=e.getY(0);return true;}
+   return action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL;
+  }
   Bitmap createCroppedBitmap(int outW,int outH){setup();int left=Math.max(0,Math.min(image.getWidth()-1,Math.round(-offsetX/scale)));int top=Math.max(0,Math.min(image.getHeight()-1,Math.round(-offsetY/scale)));int cw=Math.max(1,Math.min(image.getWidth()-left,Math.round(getWidth()/scale)));int ch=Math.max(1,Math.min(image.getHeight()-top,Math.round(getHeight()/scale)));Bitmap piece=Bitmap.createBitmap(image,left,top,cw,ch);Bitmap result=Bitmap.createScaledBitmap(piece,outW,outH,true);if(piece!=image)piece.recycle();return result;}
  }
  private void info(String s) { new AlertDialog.Builder(this).setMessage(s).setPositiveButton("확인",null).show(); }
