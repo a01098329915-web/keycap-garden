@@ -14,6 +14,7 @@ import android.graphics.Typeface;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.GradientDrawable;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -25,19 +26,53 @@ public class MainActivity extends Activity {
  private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
  @Override protected void onCreate(Bundle b) {
   super.onCreate(b); prefs=getSharedPreferences("my_key_garden",MODE_PRIVATE);
-  LinearLayout page=new LinearLayout(this); page.setOrientation(1); page.setPadding(24,28,24,24); page.setBackgroundColor(0xFFF3F5EE);
-  TextView title=new TextView(this); title.setText("🌱 My Key Garden"); title.setTextSize(27); title.setTypeface(null,Typeface.BOLD); title.setTextColor(0xFF40543E); page.addView(title);
-  TextView desc=new TextView(this); desc.setText("나만의 사진 키보드와 타건음을 만들어 보세요."); desc.setTextSize(14); desc.setPadding(0,8,0,20); page.addView(desc);
-  status=new TextView(this); status.setText("먼저 키보드를 활성화한 다음 기본 키보드로 선택하세요."); status.setTextSize(14); status.setPadding(0,12,0,12); page.addView(status);
-  addButton(page,"1. 키보드 사용 설정",()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
-  addButton(page,"2. 기본 키보드 선택",()->{ InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE); if(imm!=null) imm.showInputMethodPicker(); });
-  addButton(page,"키보드 종류 선택: "+prefs.getString("layout","두벌식"),()->new AlertDialog.Builder(this).setTitle("키보드 종류").setSingleChoiceItems(new String[]{"두벌식","천지인","단모음"},-1,(d,w)->{prefs.edit().putString("layout",new String[]{"두벌식","천지인","단모음"}[w]).apply(); d.dismiss(); status.setText("설정을 저장했어요. 키보드를 다시 열어 적용하세요.");}).setNegativeButton("닫기",null).show());
-  addButton(page,"배경 사진 선택 및 자르기",()->pick(PICK_BG,"image/*"));
-  addButton(page,"타건음 파일 선택",()->pick(PICK_SOUND,"audio/*"));
-  addButton(page,"이모지 기능 안내",()->info("키보드 위쪽 😊 버튼에서 이모지를 입력할 수 있어요."));
-  addButton(page,"번역 기능 안내",()->info("키보드 위쪽 번역 버튼에서 여러 언어로 번역할 수 있어요. 인터넷 연결이 필요합니다."));
-  ScrollView scroll=new ScrollView(this); scroll.addView(page); setContentView(scroll);
+  LinearLayout page=new LinearLayout(this); page.setOrientation(1); page.setPadding(dp(18),dp(22),dp(18),dp(24)); page.setBackgroundColor(0xFFFFFAF5);
+  TextView title=heading("톡톡 키보드",28); page.addView(title);
+  page.addView(label("나만의 캐릭터와 소리로 꾸미는 키보드"));
+  addSectionTitle(page,"캐릭터 선택");
+  String[] chars={"치이카와","우사기","하치와레","모몽가","랏코","카니","쿠리만쥬","시사"};
+  String[] faces={"🐻","🐰","🐱","🐿️","🦦","🐹","🌰","🦁"};
+  for(int i=0;i<2;i++){LinearLayout r=new LinearLayout(this);for(int j=i*4;j<i*4+4;j++){final String name=chars[j];LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setGravity(Gravity.CENTER);card.setPadding(dp(3),dp(8),dp(3),dp(8));boolean chosen=prefs.getString("character","하치와레").equals(name);card.setBackground(round(chosen?0xFFD8F2FC:0xFFFFFFFF,chosen?0xFF176A87:0xFFE5DDE0,dp(18)));card.addView(heading(faces[j],25));TextView nm=label(name);nm.setGravity(Gravity.CENTER);card.addView(nm);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(92),1);cp.setMargins(dp(3),dp(3),dp(3),dp(3));r.addView(card,cp);card.setOnClickListener(v->{prefs.edit().putString("character",name).apply();status.setText(name+" 캐릭터를 선택했어요. 키보드를 다시 열어 적용하세요.");recreate();});}page.addView(r);}
+  addSectionTitle(page,"터치음");
+  LinearLayout modes=new LinearLayout(this);
+  for(String mode:new String[]{"기본음","목소리","혼합"}){Button b=softButton(mode);modes.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));b.setOnClickListener(v->{prefs.edit().putString("sound_mode",mode).apply();status.setText(mode+" 모드로 설정했어요.");});}
+  page.addView(modes);
+  page.addView(label(prefs.getString("sound_uri","").isEmpty()?"기본 소리를 사용 중이에요.":"내 소리를 적용했어요."));
+  addButton(page,"▶ 선택한 소리 미리 듣기",()->previewSound());
+  addButton(page,"내 소리 변경 (오디오 파일 선택)",()->pick(PICK_SOUND,"audio/*"));
+  addButton(page,"기본 소리 복원",()->{prefs.edit().remove("sound_uri").putString("sound_mode","기본음").apply();status.setText("기본 소리로 복원했어요.");});
+  addSectionTitle(page,"한글 자판");
+  RadioGroup layouts=new RadioGroup(this);layouts.setOrientation(RadioGroup.HORIZONTAL);
+  for(String l:new String[]{"두벌식","천지인"}){RadioButton rb=new RadioButton(this);rb.setText(l);rb.setTextSize(17);rb.setTextColor(0xFF44343D);rb.setChecked(prefs.getString("layout","두벌식").equals(l));rb.setOnClickListener(v->{prefs.edit().putString("layout",l).apply();status.setText(l+" 자판을 저장했어요.");});layouts.addView(rb,new RadioGroup.LayoutParams(0,-2,1));}
+  LinearLayout layoutCard=cardContainer();layoutCard.addView(layouts);page.addView(layoutCard);
+  addSectionTitle(page,"소리와 진동");
+  LinearLayout soundCard=cardContainer();
+  addSwitch(soundCard,"키 누를 때 진동","vibration_enabled",true);
+  addSlider(soundCard,"진동 세기","vibration_strength",6,0,100,"%");
+  addSwitch(soundCard,"키 누를 때 소리","sound_enabled",true);
+  addSlider(soundCard,"소리 크기","sound_volume",17,0,100,"%");
+  page.addView(soundCard);
+  addSectionTitle(page,"키보드 높이");
+  LinearLayout heightCard=cardContainer();TextView heightValue=label("키보드 높이  "+prefs.getInt("keyboard_height",250)+" dp");heightCard.addView(heightValue);
+  SeekBar height=new SeekBar(this);height.setMax(190);height.setProgress(Math.max(0,Math.min(190,prefs.getInt("keyboard_height",250)-190)));heightCard.addView(height);
+  height.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int p,boolean user){int h=190+p;prefs.edit().putInt("keyboard_height",h).apply();heightValue.setText("키보드 높이  "+h+" dp");}});page.addView(heightCard);
+  addSectionTitle(page,"키보드 연결");
+  status=label("키보드 사용을 허용한 뒤 기본 키보드로 톡톡 키보드를 선택해 주세요.");page.addView(status);
+  addButton(page,"1. 키보드 사용 허용",()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
+  addButton(page,"2. 기본 키보드 선택",()->{InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(imm!=null)imm.showInputMethodPicker();});
+  addSectionTitle(page,"배경 사진");
+  addButton(page,"키보드 배경 사진 선택 및 자르기",()->pick(PICK_BG,"image/*"));
+  ScrollView scroll=new ScrollView(this);scroll.addView(page);setContentView(scroll);
  }
+ private TextView heading(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTypeface(null,Typeface.BOLD);t.setTextColor(0xFF30252C);return t;}
+ private TextView label(String s){TextView t=new TextView(this);t.setText(s);t.setTextSize(15);t.setTextColor(0xFF6A5962);t.setPadding(0,dp(7),0,dp(7));return t;}
+ private void addSectionTitle(LinearLayout p,String s){TextView t=heading(s,21);t.setPadding(0,dp(20),0,dp(8));p.addView(t);}
+ private GradientDrawable round(int color,int stroke,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);d.setStroke(dp(1),stroke);return d;}
+ private LinearLayout cardContainer(){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(12),dp(12),dp(12),dp(12));c.setBackground(round(0xFFFFFFFF,0xFFE5DDE0,dp(22)));return c;}
+ private Button softButton(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(0xFF176A87);b.setBackground(round(0xFFD8F2FC,0xFFB7DDEB,dp(16)));return b;}
+ private void addSwitch(LinearLayout p,String title,String key,boolean def){Switch sw=new Switch(this);sw.setText(title);sw.setTextSize(16);sw.setTextColor(0xFF55434C);sw.setChecked(prefs.getBoolean(key,def));sw.setPadding(0,dp(8),0,dp(8));sw.setOnCheckedChangeListener((b,on)->prefs.edit().putBoolean(key,on).apply());p.addView(sw);}
+ private void addSlider(LinearLayout p,String title,String key,int def,int min,int max,String suffix){TextView v=label(title+"  "+prefs.getInt(key,def)+suffix);p.addView(v);SeekBar bar=new SeekBar(this);bar.setMax(max-min);bar.setProgress(Math.max(0,Math.min(max-min,prefs.getInt(key,def)-min)));bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int x,boolean user){int n=x+min;v.setText(title+"  "+n+suffix);prefs.edit().putInt(key,n).apply();}});p.addView(bar);}
+ private void previewSound(){String uri=prefs.getString("sound_uri","");if(uri.isEmpty()){info("먼저 ‘내 소리 변경’에서 오디오 파일을 선택해 주세요.");return;}try{android.media.MediaPlayer mp=new android.media.MediaPlayer();mp.setDataSource(this,Uri.parse(uri));mp.setOnCompletionListener(m->m.release());mp.setOnErrorListener((m,w,e)->{m.release();info("이 오디오 파일은 재생할 수 없어요.");return true;});mp.setOnPreparedListener(m->m.start());mp.prepareAsync();}catch(Exception e){info("소리를 미리 듣지 못했어요.");}}
  private void addButton(LinearLayout page,String label,Runnable action) { Button b=new Button(this); b.setText(label); b.setAllCaps(false); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=10; page.addView(b,lp); b.setOnClickListener(v->action.run()); }
  private void pick(int req,String type) { Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType(type); i.addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,req); }
  @Override protected void onActivityResult(int req,int result,Intent data) {
