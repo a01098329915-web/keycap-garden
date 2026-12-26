@@ -426,7 +426,7 @@ public class KeyboardService extends InputMethodService {
         String mode=prefs.getString("sound_mode","기본음");
         float volume=Math.max(0f,Math.min(1f,prefs.getInt("sound_volume",17)/100f));
         if(mode.equals("기본음")||mode.equals("혼합")){
-            try{playSoundEffect(android.view.SoundEffectConstants.CLICK);}catch(Exception ignored){}
+            try{android.media.AudioManager am=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);if(am!=null)am.playSoundEffect(android.media.AudioManager.FX_KEYPRESS_STANDARD,volume);}catch(Exception ignored){}
         }
         if(mode.equals("목소리")||mode.equals("혼합")){
             loadCustomSound();
