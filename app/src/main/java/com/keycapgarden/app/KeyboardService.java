@@ -18,7 +18,8 @@ import java.io.FileOutputStream;
 import android.graphics.drawable.BitmapDrawable;
 import java.io.InputStream;
 import android.graphics.drawable.GradientDrawable;
-import android.media.MediaPlayer;
+import android.media.SoundPool;
+import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
@@ -50,7 +51,9 @@ public class KeyboardService extends InputMethodService {
     private boolean english=false, symbols=false, shifted=false, emojiMode=false, translationMode=false, drawingMode=false;
     private DrawingView drawingView;
     private LinearLayout root;
-    private MediaPlayer player;
+    private SoundPool soundPool;
+    private int soundId=0;
+    private String loadedSoundUri="";
     private SharedPreferences prefs;
     private int cho=-1, jung=-1, jong=0;
     private static final String[] L={"ㄱ","ㄲ","ㄴ","ㄷ","ㄸ","ㄹ","ㅁ","ㅂ","ㅃ","ㅅ","ㅆ","ㅇ","ㅈ","ㅉ","ㅊ","ㅋ","ㅌ","ㅍ","ㅎ"};
@@ -68,7 +71,13 @@ public class KeyboardService extends InputMethodService {
         VOWELS.put("ㅡㅣ","ㅢ"); VOWELS.put("ㅏㅣ","ㅐ"); VOWELS.put("ㅓㅣ","ㅔ");
     }
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
-    @Override public void onCreate(){super.onCreate();prefs=getSharedPreferences("my_key_garden",MODE_PRIVATE);}
+    @Override public void onCreate(){
+        super.onCreate();
+        prefs=getSharedPreferences("my_key_garden",MODE_PRIVATE);
+        soundPool=new SoundPool.Builder().setMaxStreams(4).build();
+        soundPool.setOnLoadCompleteListener((pool,id,status)->{if(status==0)soundId=id;});
+        loadCustomSound();
+    }
     @Override public void onStartInput(EditorInfo attribute, boolean restarting){super.onStartInput(attribute,restarting);flush();resetComposer();}
     @Override public void onFinishInput(){flush();resetComposer();super.onFinishInput();}
     @Override public View onCreateInputView(){buildKeyboard();return root;}
@@ -87,12 +96,22 @@ public class KeyboardService extends InputMethodService {
             else root.setBackgroundColor(0xFFF0F3EB);
         }catch(Exception e){root.setBackgroundColor(0xFFF0F3EB);}
     }
+    private void loadCustomSound(){
+        String uri=prefs.getString("sound_uri","");
+        if(uri.equals(loadedSoundUri))return;
+        loadedSoundUri=uri;soundId=0;
+        if(soundPool==null||uri.isEmpty())return;
+        try(AssetFileDescriptor afd=getContentResolver().openAssetFileDescriptor(Uri.parse(uri),"r")){
+            if(afd!=null)soundPool.load(afd,1);
+        }catch(Exception ignored){}
+    }
     private GradientDrawable shape(){GradientDrawable d=new GradientDrawable();d.setColor(0xFFFFFEFA);d.setCornerRadius(dp(9));d.setStroke(dp(1),0xFFD8DED2);return d;}
     private Button key(String s,int size){Button b=new Button(this);b.setText(s);b.setTextSize(size);b.setTextColor(0xFF344333);b.setAllCaps(false);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setBackground(shape());return b;}
     private void buildKeyboard(){
         root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(5),dp(6),dp(5),dp(7));
         int keyboardHeight=prefs.getInt("keyboard_height",250);
-        root.setLayoutParams(new ViewGroup.LayoutParams(-1,dp(keyboardHeight)));
+        int actualHeight=(translationMode||drawingMode||emojiMode)?Math.max(keyboardHeight,360):keyboardHeight;
+        root.setLayoutParams(new ViewGroup.LayoutParams(-1,dp(actualHeight)));
         applyKeyboardBackground();
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         String[] tools={"😊","📋","번역","✏ 그림","높이 −","높이 +","⚙"};
@@ -109,7 +128,7 @@ public class KeyboardService extends InputMethodService {
         else{row(new String[]{"ㅂ","ㅈ","ㄷ","ㄱ","ㅅ","ㅛ","ㅕ","ㅑ","ㅐ","ㅔ"});row(new String[]{"ㅁ","ㄴ","ㅇ","ㄹ","ㅎ","ㅗ","ㅓ","ㅏ","ㅣ"});row(new String[]{"⇧","ㅋ","ㅌ","ㅊ","ㅍ","ㅠ","ㅜ","ㅡ","⌫"});}
         LinearLayout bottom=new LinearLayout(this);bottom.setGravity(Gravity.CENTER);
         String[] labels={"?123","한/영","🌐",",","띄어쓰기",".","↵"};float[] weights={1.2f,1.1f,.9f,.8f,3.2f,.8f,1.1f};
-        for(int i=0;i<labels.length;i++){final String s=labels[i];Button b=key(s,s.length()>3?11:13);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(43),weights[i]);lp.setMargins(dp(2),dp(3),dp(2),dp(2));bottom.addView(b,lp);b.setOnClickListener(v->{if(s.equals("?123")){flush();symbols=!symbols;buildKeyboard();}else if(s.equals("한/영")||s.equals("🌐")){flush();english=!english;symbols=false;buildKeyboard();}else if(s.equals("띄어쓰기"))commitDirect(" ");else if(s.equals("↵")){flush();InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.commitText("\n",1);}else commitDirect(s);});}
+        for(int i=0;i<labels.length;i++){final String s=labels[i];Button b=key(s,s.length()>3?11:13);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(43),weights[i]);lp.setMargins(dp(2),dp(3),dp(2),dp(2));bottom.addView(b,lp);b.setOnClickListener(v->{if(s.equals("?123")){flush();symbols=!symbols;buildKeyboard();}else if(s.equals("한/영")||s.equals("🌐")){flush();english=!english;shifted=false;symbols=false;buildKeyboard();}else if(s.equals("띄어쓰기"))commitDirect(" ");else if(s.equals("↵")){flush();InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.commitText("\n",1);}else commitDirect(s);});}
         root.addView(bottom);
     }
 
@@ -261,7 +280,16 @@ public class KeyboardService extends InputMethodService {
         scroll.addView(grid);root.addView(scroll,2,new LinearLayout.LayoutParams(-1,dp(190)));
     }
     private void commitEmoji(String e){InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.commitText(e,1);playSound();}
-    private void row(String[] keys){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER);for(String s:keys){Button b=key(s,s.length()>1?12:16);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(43),1);lp.setMargins(dp(2),dp(3),dp(2),dp(3));r.addView(b,lp);b.setOnClickListener(v->handle(s));}root.addView(r);}
+    private void row(String[] keys){
+        LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER);
+        for(String s:keys){
+            Button b=key(s,s.length()>1?12:16);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(43),1);lp.setMargins(dp(2),dp(3),dp(2),dp(3));r.addView(b,lp);
+            b.setOnClickListener(v->handle(s));
+            b.setOnTouchListener((v,event)->{if(event.getAction()==MotionEvent.ACTION_DOWN){v.performClick();return true;}return true;});
+        }
+        root.addView(r);
+    }
     private int find(String[] a,String s){for(int i=0;i<a.length;i++)if(a[i].equals(s))return i;return -1;}
     private String syllable(){if(cho<0)return jung>=0?V[jung]:"";if(jung<0)return L[cho];return String.valueOf((char)(0xAC00+(cho*21+jung)*28+jong));}
     private void showComposition(){InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.setComposingText(syllable(),1);}
@@ -289,14 +317,32 @@ public class KeyboardService extends InputMethodService {
         else{flush();cho=11;jung=v;showComposition();}
     }
     private void handle(String s){
-        if(s.equals("⌫")){InputConnection ic=getCurrentInputConnection();if(cho!=-1||jung!=-1){if(jong>0)jong=0;else if(jung>=0)jung=-1;else cho=-1;if(cho<0&&jung<0){if(ic!=null)ic.finishComposingText();}else showComposition();}else if(ic!=null)ic.deleteSurroundingText(1,0);playSound();return;}
+        if(s.equals("⌫")){
+            InputConnection ic=getCurrentInputConnection();
+            if(cho!=-1||jung!=-1){
+                if(jong>0){
+                    String finalText=T[jong];String first=null;
+                    for(Map.Entry<String,String> e:DOUBLE_FINAL.entrySet())if(e.getValue().equals(finalText)){first=e.getKey().substring(0,1);break;}
+                    jong=first==null?0:find(T,first);
+                }else if(jung>=0)jung=-1;else cho=-1;
+                if(cho<0&&jung<0){if(ic!=null)ic.finishComposingText();}else showComposition();
+            }else if(ic!=null)ic.deleteSurroundingText(1,0);
+            playSound();return;
+        }
         if(s.equals("⇧")){shifted=!shifted;buildKeyboard();return;}
         if(english||symbols){if(s.equals(" "))commitDirect(" ");else commitDirect(english&&shifted?s.toUpperCase():s);if(shifted){shifted=false;buildKeyboard();}return;}
         if(s.length()>1){if(prefs.getString("layout","두벌식").equals("천지인")){commitDirect(s.substring(0,1));}else commitDirect(s);return;}
         if(find(L,s)>=0)typeConsonant(s);else if(find(V,s)>=0)typeVowel(s);else commitDirect(s);
     }
     private void commitDirect(String s){flush();InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.commitText(s,1);playSound();}
-    private void playSound(){String u=prefs.getString("sound_uri","");if(u.isEmpty())return;try{if(player!=null){player.release();player=null;}player=MediaPlayer.create(this,Uri.parse(u));if(player!=null)player.start();}catch(Exception ignored){}}
+    private void playSound(){
+        if(soundPool==null)return;
+        loadCustomSound();
+        if(soundId!=0) soundPool.play(soundId,1f,1f,1,0,1f);
+    }
     private void pasteClipboard(){try{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData c=cm.getPrimaryClip();if(c!=null&&c.getItemCount()>0){CharSequence t=c.getItemAt(0).coerceToText(this);if(t!=null)commitDirect(t.toString());}}}catch(Exception ignored){}}
-    @Override public void onDestroy(){if(player!=null){player.release();player=null;}super.onDestroy();}
+    @Override public void onDestroy(){
+        if(soundPool!=null){soundPool.release();soundPool=null;}
+        super.onDestroy();
+    }
 }
